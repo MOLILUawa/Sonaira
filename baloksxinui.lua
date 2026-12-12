@@ -957,14 +957,14 @@ function OrionLib:MakeWindow(WindowConfig)
 	end
 
 	MakeDraggable(DragPoint, MainWindow)
-		local function CalcUIScale()
-		local cam = workspace.CurrentCamera
-		if not cam then return 0.8 end
-		local vp = cam.ViewportSize
-		local sW = (vp.X * 0.85) / 640
-		local sH = (vp.Y * 0.85) / 400
-		return math.clamp(math.min(sW, sH), 0.45, 1.4)
-	end
+	local function CalcUIScale()
+        local cam = workspace.CurrentCamera
+        if not cam then return 0.8 end
+        local vp = cam.ViewportSize
+        local sH = (vp.Y * 0.61) / 344
+        local sW = (vp.X * 0.92) / 615
+        return math.max(0.35, math.min(sH, sW))
+    end
 
 	local function ApplyUIScale()
 		local s = CalcUIScale()
