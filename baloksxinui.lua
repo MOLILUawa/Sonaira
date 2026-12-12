@@ -882,15 +882,14 @@ function OrionLib:MakeWindow(WindowConfig)
 		}),
 		"Stroke"
 	)
-		local WindowHolder = Create("Frame", {
-		Name = "MainHolder",
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Parent = WindowHolder,
-		Position = UDim2.new(0, 0, 0, 0),
-		Size = UDim2.new(1, 0, 1, 0),
-		Parent = Orion,
-	})
+local WindowHolder = Create("Frame", {
+    Name = "MainHolder",
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    Parent = WindowHolder,
+    Position = UDim2.new(0, 0, 0, 0),
+    Size = UDim2.new(1, 0, 1, 0),
+})
 
 	local WindowScale = Instance.new("UIScale")
 	WindowScale.Parent = WindowHolder
