@@ -882,6 +882,19 @@ function OrionLib:MakeWindow(WindowConfig)
 		}),
 		"Stroke"
 	)
+		local WindowHolder = Create("Frame", {
+		Name = "MainHolder",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Parent = WindowHolder,
+		Position = UDim2.new(0, 0, 0, 0),
+		Size = UDim2.new(1, 0, 1, 0),
+		Parent = Orion,
+	})
+
+	local WindowScale = Instance.new("UIScale")
+	WindowScale.Parent = WindowHolder
+	WindowScale.Scale = 1
 
 	local MainWindow = AddThemeObject(
 		SetChildren(
@@ -944,6 +957,25 @@ function OrionLib:MakeWindow(WindowConfig)
 	end
 
 	MakeDraggable(DragPoint, MainWindow)
+		local function CalcUIScale()
+		local cam = workspace.CurrentCamera
+		if not cam then return 0.8 end
+		local vp = cam.ViewportSize
+		local sW = (vp.X * 0.85) / 640
+		local sH = (vp.Y * 0.85) / 400
+		return math.clamp(math.min(sW, sH), 0.45, 1.4)
+	end
+
+	local function ApplyUIScale()
+		local s = CalcUIScale()
+		WindowScale.Scale = s
+		WindowHolder.Size = UDim2.new(0, 615, 0, 344)
+	end
+
+	ApplyUIScale()
+
+	AddConnection(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"), ApplyUIScale)
+	
 	local OpenToggleBtn = Create("TextButton", {
 		Name = "OrionOpenToggle",
 		Size = UDim2.new(0, 50, 0, 50),
