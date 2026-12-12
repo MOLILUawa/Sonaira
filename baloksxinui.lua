@@ -2638,6 +2638,5 @@ end
 function OrionLib:Destroy()
 	Orion:Destroy()
 end
-local MainTab=Window:MakeTab({Name="测试",Icon="server"})
 
 return OrionLib
