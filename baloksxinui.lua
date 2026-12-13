@@ -4,6 +4,7 @@ local RunService = game:GetService("RunService")
 local LocalPlayer = game:GetService("Players").LocalPlayer
 local Mouse = LocalPlayer:GetMouse()
 local HttpService = game:GetService("HttpService")
+local TextService = game:GetService("TextService")
 
 local OrionLib = {
 	Elements = {},
@@ -18,12 +19,22 @@ local OrionLib = {
 			Divider = Color3.fromRGB(45, 45, 50),
 			Text = Color3.fromRGB(235, 235, 235),
 			TextDark = Color3.fromRGB(150, 150, 158),
+			Accent = Color3.fromRGB(214, 199, 161),
+			Active = Color3.fromRGB(232, 217, 176),
 		},
 	},
 	SelectedTheme = "Default",
 	Folder = nil,
 	SaveCfg = false,
 	LastDragEnd = 0,
+	Globals = {
+		HUDFrame = nil,
+		NotifHolder = nil,
+		ActiveNotifs = {},
+		NotifyEnabled = true,
+	},
+	COLOR_ON = Color3.fromRGB(76, 175, 110),
+	COLOR_OFF = Color3.fromRGB(199, 80, 80),
 }
 
 function OrionLib:Toggle()
@@ -159,22 +170,6 @@ local function MakeDraggable(DragPoint, Main)
 			end
 		end)
 	end)
-end
-
-function OrionLib:Toggle()
-	if tick() - LastDragEnd < 0.2 then
-		return
-	end
-	local UI = game:GetService("CoreGui"):FindFirstChild("Orion") or (gethui and gethui():FindFirstChild("Orion"))
-	if UI then
-		local MainWindow = UI:FindFirstChild("Main")
-		local OpenToggleBtn = UI:FindFirstChild("OrionOpenToggle")
-		if MainWindow and OpenToggleBtn then
-			local Visible = not MainWindow.Visible
-			MainWindow.Visible = Visible
-			OpenToggleBtn.Visible = not Visible
-		end
-	end
 end
 
 local function Create(Name, Properties, Children)
@@ -545,103 +540,233 @@ CreateElement("FloatingButton", function(Config)
 	return Btn
 end)
 
-local NotificationHolder = SetProps(
-	SetChildren(MakeElement("TFrame"), {
-		SetProps(MakeElement("List"), {
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			VerticalAlignment = Enum.VerticalAlignment.Top,
-			Padding = UDim.new(0, 5),
-		}),
-	}),
-	{
-		Position = UDim2.new(0.5, 0, 0, 25),
-		Size = UDim2.new(0, 0, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.XY,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Parent = Orion,
+local function UpdateHUDGradients()
+	local theme = OrionLib.Themes[OrionLib.SelectedTheme]
+	local t = tick() * 2
+	local phase = (math.sin(t) + 1) / 2
+	local c1 = theme.Accent:Lerp(theme.Active, phase)
+	local c2 = theme.Active:Lerp(Color3.new(1, 1, 1), phase * 0.3)
+	local c3 = theme.Accent:Lerp(theme.Active, 1 - phase)
+	local seq = ColorSequence.new{ColorSequenceKeypoint.new(0, c1), ColorSequenceKeypoint.new(0.5, c2), ColorSequenceKeypoint.new(1, c3)}
+	for _, gradient in pairs(OrionLib.Globals.HUDGradients or {}) do
+		if gradient and gradient.Parent then
+			gradient.Color = seq
+			gradient.Rotation = -90
+		end
+	end
+end
+
+RunService.RenderStepped:Connect(UpdateHUDGradients)
+
+function OrionLib:AddStatus(name)
+	local HUDFrame = self.Globals.HUDFrame
+	if not HUDFrame then return end
+	if HUDFrame:FindFirstChild(name) then return end
+
+	local font = Enum.Font.GothamBold
+	local textSize = 18
+	local w = TextService:GetTextSize(name, textSize, font, Vector2.new(1000, 1000)).X
+
+	local Wrap = Instance.new("Frame")
+	Wrap.Name = name
+	Wrap.Parent = HUDFrame
+	Wrap.BackgroundTransparency = 1
+	Wrap.Size = UDim2.new(0, w + 14, 0, 22)
+	Wrap.LayoutOrder = -math.floor(w)
+
+	local Cont = Instance.new("Frame")
+	Cont.Name = "Container"
+	Cont.Parent = Wrap
+	Cont.BackgroundTransparency = 1
+	Cont.Size = UDim2.new(1, 0, 1, 0)
+	Cont.Position = UDim2.new(1, 50, 0, 0)
+	Cont.ClipsDescendants = true
+
+	local Bar = Instance.new("Frame")
+	Bar.Parent = Cont
+	Bar.Size = UDim2.new(0, 3, 1, 0)
+	Bar.Position = UDim2.new(1, -3, 0, 0)
+	Bar.BackgroundColor3 = Color3.new(1, 1, 1)
+	Bar.ZIndex = 2
+	local Grad = Instance.new("UIGradient")
+	Grad.Parent = Bar
+	Grad.Rotation = -90
+	Grad.Color = ColorSequence.new{
+		ColorSequenceKeypoint.new(0, self.Themes[self.SelectedTheme].Accent),
+		ColorSequenceKeypoint.new(1, self.Themes[self.SelectedTheme].Active)
 	}
-)
 
-function OrionLib:MakeNotification(NotificationConfig)
-	spawn(function()
-		NotificationConfig.Name = NotificationConfig.Name or "Notification"
-		NotificationConfig.Content = NotificationConfig.Content or "Test"
-		NotificationConfig.Image = NotificationConfig.Image or "rbxassetid://4384403532"
-		NotificationConfig.Time = NotificationConfig.Time or 15
+	local Lab = Instance.new("TextLabel")
+	Lab.Parent = Cont
+	Lab.Text = name
+	Lab.Font = font
+	Lab.TextSize = textSize
+	Lab.TextColor3 = Color3.fromRGB(235, 235, 235)
+	Lab.BackgroundTransparency = 1
+	Lab.Size = UDim2.new(1, -10, 1, 0)
+	Lab.TextXAlignment = Enum.TextXAlignment.Right
+	Lab.ZIndex = 1
 
-		local ScreenSize = Orion.AbsoluteSize
-		local NotifWidth = math.min(400, ScreenSize.X * 0.35)
+	pcall(function()
+		local Shadow = Instance.new("UIShadow")
+		Shadow.Mode = Enum.ApplyShadowMode.Text
+		Shadow.Color = Color3.new(0, 0, 0)
+		Shadow.BlurRadius = UDim.new(0, 6)
+		Shadow.Offset = UDim2.fromOffset(0, 2)
+		Shadow.Transparency = 0.5
+		Shadow.Parent = Lab
+	end)
 
-		local NotificationParent = SetProps(MakeElement("TFrame"), {
-			Size = UDim2.new(0, NotifWidth, 0, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
-			Parent = NotificationHolder,
+	TweenService:Create(Cont, TweenInfo.new(0.4, Enum.EasingStyle.Exponential), {
+		Position = UDim2.new(0, 0, 0, 0)
+	}):Play()
+end
+
+function OrionLib:RemoveStatus(name)
+	local HUDFrame = self.Globals.HUDFrame
+	if not HUDFrame then return end
+	local old = HUDFrame:FindFirstChild(name)
+	if not old then return end
+	local cont = old:FindFirstChild("Container")
+	if cont then
+		local out = TweenService:Create(cont, TweenInfo.new(0.3), {Position = UDim2.new(1, 50, 0, 0)})
+		out:Play()
+		out.Completed:Connect(function()
+			if old and old.Parent then old:Destroy() end
+		end)
+		task.delay(0.2, function()
+			if old and old.Parent then old:Destroy() end
+		end)
+	else
+		old:Destroy()
+	end
+end
+
+function OrionLib:Notify(title, status)
+	if not self.Globals.NotifyEnabled then return end
+	local NotifHolder = self.Globals.NotifHolder
+	if not NotifHolder then return end
+
+	local isSuccess = (status == true)
+	local isError = (status == false)
+	local isInfo = (status == "info" or status == "information")
+
+	local bgColor = self.Themes[self.SelectedTheme].Main
+	local bgTrans = 0.05
+	local barColor = Color3.fromRGB(138, 138, 138)
+
+	if isSuccess then
+		barColor = Color3.fromRGB(76, 175, 110)
+	elseif isError then
+		barColor = Color3.fromRGB(199, 80, 80)
+	else
+		bgColor = Color3.fromRGB(150, 150, 150)
+		bgTrans = 0.7
+	end
+
+	local NOTIF_W, NOTIF_H, GAP = 240, 56, 10
+	local Frame = Instance.new("Frame")
+	Frame.Parent = NotifHolder
+	Frame.BackgroundColor3 = bgColor
+	Frame.BackgroundTransparency = bgTrans
+	Frame.Size = UDim2.new(0, NOTIF_W, 0, NOTIF_H)
+	Frame.AnchorPoint = Vector2.new(1, 1)
+	Frame.ZIndex = 101
+	Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 2)
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = isInfo and Color3.fromRGB(200, 200, 200) or self.Themes[self.SelectedTheme].Stroke
+	stroke.Thickness = 1
+	stroke.Transparency = isInfo and 0.5 or 0
+	stroke.Parent = Frame
+
+	local Bar = Instance.new("Frame")
+	Bar.Parent = Frame
+	Bar.Size = UDim2.new(0, 3, 1, 0)
+	Bar.Position = UDim2.new(0, 0, 0, 0)
+	Bar.BackgroundColor3 = barColor
+	Bar.BorderSizePixel = 0
+	Bar.ZIndex = 102
+
+	local TL = Instance.new("TextLabel")
+	TL.Parent = Frame
+	TL.Text = title
+	TL.Font = Enum.Font.GothamBold
+	TL.TextSize = 16
+	TL.TextColor3 = self.Themes[self.SelectedTheme].Text
+	TL.BackgroundTransparency = 1
+	TL.Size = UDim2.new(1, -30, 0, 22)
+	TL.Position = UDim2.new(0, 12, 0, 8)
+	TL.TextXAlignment = Enum.TextXAlignment.Left
+	TL.ZIndex = 102
+
+	local SL = Instance.new("TextLabel")
+	SL.Parent = Frame
+	if isSuccess then
+		SL.Text = "已开启 / 成功"
+	elseif isError then
+		SL.Text = "已关闭 / 失败"
+	else
+		SL.Text = "信息 / Information"
+	end
+	SL.Font = Enum.Font.GothamMedium
+	SL.TextSize = 13
+	SL.TextColor3 = isSuccess and self.COLOR_ON or isError and self.COLOR_OFF or Color3.fromRGB(220, 220, 220)
+	SL.BackgroundTransparency = 1
+	SL.Size = UDim2.new(1, -30, 0, 18)
+	SL.Position = UDim2.new(0, 12, 0, 30)
+	SL.TextXAlignment = Enum.TextXAlignment.Left
+	SL.ZIndex = 102
+
+	local TF = Instance.new("Frame")
+	TF.Parent = Frame
+	TF.Size = UDim2.new(1, -28, 0, 2)
+	TF.Position = UDim2.new(0.5, 0, 1, -6)
+	TF.AnchorPoint = Vector2.new(0.5, 1)
+	TF.BackgroundColor3 = self.Themes[self.SelectedTheme].Stroke
+	Instance.new("UICorner", TF).CornerRadius = UDim.new(1, 0)
+
+	local TFi = Instance.new("Frame")
+	TFi.Parent = TF
+	TFi.Size = UDim2.new(1, 0, 1, 0)
+	TFi.BackgroundColor3 = barColor
+	Instance.new("UICorner", TFi).CornerRadius = UDim.new(1, 0)
+
+	local yOffset = 0
+	for i = #self.Globals.ActiveNotifs, 1, -1 do
+		local n = self.Globals.ActiveNotifs[i]
+		if n.Parent then
+			TweenService:Create(n, TweenInfo.new(0.3), {Position = UDim2.new(1, 0, 1, -yOffset)}):Play()
+			yOffset = yOffset + NOTIF_H + GAP
+		end
+	end
+	Frame.Position = UDim2.new(1, 300, 1, -yOffset)
+	table.insert(self.Globals.ActiveNotifs, Frame)
+
+	TweenService:Create(Frame, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		Position = UDim2.new(1, 0, 1, -yOffset)
+	}):Play()
+
+	local tw = TweenService:Create(TFi, TweenInfo.new(3, Enum.EasingStyle.Linear), {Size = UDim2.new(0, 0, 1, 0)})
+	tw:Play()
+	tw.Completed:Connect(function()
+		for i, v in ipairs(self.Globals.ActiveNotifs) do
+			if v == Frame then table.remove(self.Globals.ActiveNotifs, i); break end
+		end
+		local out = TweenService:Create(Frame, TweenInfo.new(0.28), {
+			Position = Frame.Position + UDim2.new(0, 300, 0, 0)
 		})
-
-		local NotificationFrame = SetChildren(
-			SetProps(MakeElement("RoundFrame", Color3.fromRGB(20, 30, 45), 0, 10), {
-				Parent = NotificationParent,
-				Size = UDim2.new(1, 0, 0, 0),
-				Position = UDim2.new(0, 0, 0, -ScreenSize.Y * 0.3),
-				BackgroundTransparency = 0,
-				AutomaticSize = Enum.AutomaticSize.Y,
-			}),
-			{
-				MakeElement("Stroke", Color3.fromRGB(100, 180, 230), 1.2),
-				MakeElement("Padding", 12, 12, 12, 12),
-				SetProps(MakeElement("Image", NotificationConfig.Image), {
-					Size = UDim2.new(0, 20, 0, 20),
-					ImageColor3 = Color3.fromRGB(240, 240, 255),
-					Name = "Icon",
-				}),
-				SetProps(MakeElement("Label", NotificationConfig.Name, 15), {
-					Size = UDim2.new(1, -30, 0, 20),
-					Position = UDim2.new(0, 30, 0, 0),
-					Font = Enum.Font.GothamBold,
-					Name = "Title",
-				}),
-				SetProps(MakeElement("Label", NotificationConfig.Content, 14), {
-					Size = UDim2.new(1, 0, 0, 0),
-					Position = UDim2.new(0, 0, 0, 25),
-					Font = Enum.Font.GothamSemibold,
-					Name = "Content",
-					AutomaticSize = Enum.AutomaticSize.Y,
-					TextColor3 = Color3.fromRGB(150, 190, 220),
-					TextWrapped = true,
-				}),
-			}
-		)
-
-		TweenService
-			:Create(NotificationFrame, TweenInfo.new(0.5, Enum.EasingStyle.Quint), { Position = UDim2.new(0, 0, 0, 0) })
-			:Play()
-
-		wait(NotificationConfig.Time - 0.88)
-		TweenService
-			:Create(NotificationFrame.Icon, TweenInfo.new(0.4, Enum.EasingStyle.Quint), { ImageTransparency = 1 })
-			:Play()
-		TweenService
-			:Create(NotificationFrame, TweenInfo.new(0.8, Enum.EasingStyle.Quint), { BackgroundTransparency = 0.6 })
-			:Play()
-		wait(0.3)
-		TweenService
-			:Create(NotificationFrame.UIStroke, TweenInfo.new(0.6, Enum.EasingStyle.Quint), { Transparency = 0.9 })
-			:Play()
-		TweenService
-			:Create(NotificationFrame.Title, TweenInfo.new(0.6, Enum.EasingStyle.Quint), { TextTransparency = 0.4 })
-			:Play()
-		TweenService
-			:Create(NotificationFrame.Content, TweenInfo.new(0.6, Enum.EasingStyle.Quint), { TextTransparency = 0.5 })
-			:Play()
-		wait(0.05)
-
-		local TargetY = -ScreenSize.Y * 0.5
-		TweenService
-			:Create(NotificationFrame, TweenInfo.new(0.8, Enum.EasingStyle.Quint), { Position = UDim2.new(0, 0, 0, TargetY) })
-			:Play()
-		wait(1.0)
-		NotificationFrame:Destroy()
+		out:Play()
+		out.Completed:Connect(function() Frame:Destroy() end)
+		task.wait(0.05)
+		local y = 0
+		for i = #self.Globals.ActiveNotifs, 1, -1 do
+			local n = self.Globals.ActiveNotifs[i]
+			if n.Parent then
+				TweenService:Create(n, TweenInfo.new(0.3), {Position = UDim2.new(1, 0, 1, -y)}):Play()
+				y = y + NOTIF_H + GAP
+			end
+		end
 	end)
 end
 
@@ -650,11 +775,7 @@ function OrionLib:Init()
 		pcall(function()
 			if isfile(OrionLib.Folder .. "/" .. game.GameId .. ".lua") then
 				LoadCfg(readfile(OrionLib.Folder .. "/" .. game.GameId .. ".lua"))
-				OrionLib:MakeNotification({
-					Name = "配置",
-					Content = "自动载入游戏配置" .. game.GameId .. ".",
-					Time = 5,
-				})
+				OrionLib:Notify("配置", "info")
 			end
 		end)
 	end
@@ -687,6 +808,34 @@ function OrionLib:MakeWindow(WindowConfig)
 			makefolder(WindowConfig.ConfigFolder)
 		end
 	end
+
+	-- HUD 容器
+	local HUDFrame = Create("Frame", {
+		Parent = Orion,
+		Position = UDim2.new(1, -20, 0, 50),
+		AnchorPoint = Vector2.new(1, 0),
+		Size = UDim2.new(0, 300, 1, -60),
+		BackgroundTransparency = 1,
+	})
+	local HUDLayout = Create("UIListLayout", {
+		Parent = HUDFrame,
+		HorizontalAlignment = Enum.HorizontalAlignment.Right,
+		Padding = UDim.new(0, 2),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	})
+	OrionLib.Globals.HUDFrame = HUDFrame
+	OrionLib.Globals.HUDGradients = {}
+
+	-- 通知容器
+	local NotifHolder = Create("Frame", {
+		Parent = Orion,
+		Position = UDim2.new(1, -16, 1, -16),
+		AnchorPoint = Vector2.new(1, 1),
+		Size = UDim2.new(0, 260, 1, -100),
+		BackgroundTransparency = 1,
+		ZIndex = 1000,
+	})
+	OrionLib.Globals.NotifHolder = NotifHolder
 
 	local TabHolder = AddThemeObject(
 		SetChildren(
@@ -882,14 +1031,15 @@ function OrionLib:MakeWindow(WindowConfig)
 		}),
 		"Stroke"
 	)
-local WindowHolder = Create("Frame", {
-    Name = "MainHolder",
-    BackgroundTransparency = 1,
-    BorderSizePixel = 0,
-    Parent = WindowHolder,
-    Position = UDim2.new(0, 0, 0, 0),
-    Size = UDim2.new(1, 0, 1, 0),
-})
+
+	local WindowHolder = Create("Frame", {
+		Name = "MainHolder",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Parent = Orion,
+		Position = UDim2.new(0, 0, 0, 0),
+		Size = UDim2.new(1, 0, 1, 0),
+	})
 
 	local WindowScale = Instance.new("UIScale")
 	WindowScale.Parent = WindowHolder
@@ -901,7 +1051,7 @@ local WindowHolder = Create("Frame", {
 				Parent = Orion,
 				Position = UDim2.new(0.5, -307, 0.5, -172),
 				Size = UDim2.new(0, 615, 0, 344),
-                BackgroundTransparency = 0.15,
+				BackgroundTransparency = 0.15,
 				ClipsDescendants = true,
 				Active = true,
 				Draggable = false,
@@ -957,13 +1107,13 @@ local WindowHolder = Create("Frame", {
 
 	MakeDraggable(DragPoint, MainWindow)
 	local function CalcUIScale()
-        local cam = workspace.CurrentCamera
-        if not cam then return 0.8 end
-        local vp = cam.ViewportSize
-        local sH = (vp.Y * 0.61) / 344
-        local sW = (vp.X * 0.92) / 615
-        return math.max(0.35, math.min(sH, sW))
-    end
+		local cam = workspace.CurrentCamera
+		if not cam then return 0.8 end
+		local vp = cam.ViewportSize
+		local sH = (vp.Y * 0.61) / 344
+		local sW = (vp.X * 0.92) / 615
+		return math.max(0.35, math.min(sH, sW))
+	end
 
 	local function ApplyUIScale()
 		local s = CalcUIScale()
@@ -974,7 +1124,7 @@ local WindowHolder = Create("Frame", {
 	ApplyUIScale()
 
 	AddConnection(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"), ApplyUIScale)
-	
+
 	local OpenToggleBtn = Create("TextButton", {
 		Name = "OrionOpenToggle",
 		Size = UDim2.new(0, 50, 0, 50),
@@ -1022,23 +1172,7 @@ local WindowHolder = Create("Frame", {
 
 	AddConnection(CloseBtn.MouseButton1Up, function()
 		SetUIVisibility(false)
-
-		OrionLib:MakeNotification({
-			Name = "界面隐藏",
-			Content = "点击左侧开关或右Shift重新打开界面",
-			Time = 5,
-		})
-
-		local Sound = Instance.new("Sound")
-		Sound.SoundId = "rbxassetid://4590662766"
-		Sound.Parent = game:GetService("SoundService")
-		Sound.Volume = 5
-		Sound:Play()
-		spawn(function()
-			Sound.Ended:Wait()
-			Sound:Destroy()
-		end)
-
+		OrionLib:Notify("界面隐藏", "info")
 		WindowConfig.CloseCallback()
 	end)
 
@@ -1507,6 +1641,13 @@ local WindowHolder = Create("Frame", {
 							Size = Toggle.Value and UDim2.new(0, 20, 0, 20) or UDim2.new(0, 8, 0, 8),
 						}
 					):Play()
+
+					if Toggle.Value then
+						if OrionLib.AddStatus then OrionLib:AddStatus(ToggleConfig.Name) end
+					else
+						if OrionLib.RemoveStatus then OrionLib:RemoveStatus(ToggleConfig.Name) end
+					end
+
 					ToggleConfig.Callback(Toggle.Value)
 				end
 
